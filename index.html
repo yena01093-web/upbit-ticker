@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upbit Live Ticker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0A0E17; color: #E5E9F0; min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', sans-serif;
+    padding: 40px 24px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 28px; flex-wrap: wrap; gap: 8px; }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; }
+  h1 span { color: #C8A45A; }
+  .updated { font-size: 13px; color: #6B7688; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .card {
+    background: #10151F; border: 1px solid #1D2433; border-radius: 14px; padding: 20px 22px;
+    transition: border-color 0.3s;
+  }
+  .card.up { border-color: rgba(239,68,68,0.4); }
+  .card.down { border-color: rgba(59,130,246,0.4); }
+  .symbol { font-size: 14px; font-weight: 700; letter-spacing: 0.08em; color: #8B95A8; margin-bottom: 10px; }
+  .price { font-size: 28px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .change { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+  .change.up { color: #EF4444; }
+  .change.down { color: #3B82F6; }
+  .meta { font-size: 12px; color: #6B7688; line-height: 1.8; }
+  .meta b { color: #A7B0C0; font-weight: 600; }
+  .error { color: #EF4444; font-size: 14px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Upbit <span>Live Ticker</span></h1>
+    <div class="updated" id="updated">불러오는 중...</div>
+  </header>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const MARKETS = ['KRW-BTC', 'KRW-ETH', 'KRW-SOL', 'KRW-AAVE'];
+const REFRESH_MS = 2000;
+
+function formatNumber(n, digits = 0) {
+  return Number(n).toLocaleString('ko-KR', { maximumFractionDigits: digits });
+}
+
+async function fetchTickers() {
+  const url = `https://api.upbit.com/v1/ticker?markets=${MARKETS.join(',')}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`API 오류: ${res.status}`);
+  const list = await res.json();
+  const byMarket = {};
+  list.forEach(t => byMarket[t.market] = t);
+  return byMarket;
+}
+
+function render(tickers) {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = MARKETS.map(market => {
+    const t = tickers[market];
+    if (!t) return `<div class="card"><div class="symbol">${market}</div><div class="error">조회 실패</div></div>`;
+
+    const symbol = market.replace('KRW-', '');
+    const rate = t.signed_change_rate * 100;
+    const dir = rate >= 0 ? 'up' : 'down';
+    const arrow = rate >= 0 ? '▲' : '▼';
+
+    return `
+      <div class="card ${dir}">
+        <div class="symbol">${symbol} / KRW</div>
+        <div class="price">₩${formatNumber(t.trade_price)}</div>
+        <div class="change ${dir}">${arrow} ${Math.abs(rate).toFixed(2)}% (${t.signed_change_price >= 0 ? '+' : ''}${formatNumber(t.signed_change_price)})</div>
+        <div class="meta">
+          <div><b>24h 고가</b> ₩${formatNumber(t.high_price)} &nbsp; <b>24h 저가</b> ₩${formatNumber(t.low_price)}</div>
+          <div><b>24h 거래량</b> ${formatNumber(t.acc_trade_volume_24h, 2)} ${symbol}</div>
+          <div><b>24h 거래대금</b> ₩${formatNumber(t.acc_trade_price_24h)}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  document.getElementById('updated').textContent = '업데이트: ' + new Date().toLocaleTimeString('ko-KR');
+}
+
+async function tick() {
+  try {
+    const tickers = await fetchTickers();
+    render(tickers);
+  } catch (e) {
+    document.getElementById('updated').textContent = '오류: ' + e.message;
+  }
+}
+
+tick();
+setInterval(tick, REFRESH_MS);
+</script>
+</body>
+</html>
